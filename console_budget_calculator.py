@@ -1,11 +1,27 @@
 import sqlite3
 import os
 import base64
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 # --- Configuration ---
 DB_NAME = "secure_budgets.db"
 KEY_FILE = "budget_key.key"
+CENT = Decimal("0.01")
+
+def parse_money(value):
+    """Convert user input or stored text to a valid two-decimal Decimal."""
+    try:
+        amount = Decimal(str(value).strip())
+        if not amount.is_finite():
+            return None
+        return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+    except (InvalidOperation, ValueError):
+        return None
+
+def format_money(amount):
+    """Format a Decimal as a two-decimal monetary value."""
+    return f"{amount.quantize(CENT, rounding=ROUND_HALF_UP):.2f}"
 
 class CryptoManager:
     """Handles AES-GCM encryption and decryption."""
@@ -206,7 +222,7 @@ def manage_single_budget(db, crypto, budget_id, budget_name):
         
         # Display current state immediately
         items = db.get_items(budget_id)
-        total = 0.0
+        total = Decimal("0")
         
         print(f"{'ID':<4} | {'Description':<30} | {'Amount':>10}")
         print("-" * 50)
@@ -216,15 +232,15 @@ def manage_single_budget(db, crypto, budget_id, budget_name):
             dec_desc = crypto.decrypt(desc_enc)
             dec_amt_str = crypto.decrypt(amt_enc)
             
-            try:
-                dec_amt = float(dec_amt_str)
+            dec_amt = parse_money(dec_amt_str)
+            if dec_amt is not None:
                 total += dec_amt
-                print(f"{item_id:<4} | {dec_desc:<30} | {dec_amt:>10.2f}")
-            except ValueError:
+                print(f"{item_id:<4} | {dec_desc:<30} | {format_money(dec_amt):>10}")
+            else:
                 print(f"{item_id:<4} | {dec_desc:<30} | {'Error':>10}")
 
         print("-" * 50)
-        print(f"{'':<4} | {'TOTAL':<30} | {total:>10.2f}")
+        print(f"{'':<4} | {'TOTAL':<30} | {format_money(total):>10}")
         
         print("\nActions: [A]dd Item, [E]dit Item ID, [D]elete Item ID, [B]ack")
         cmd = input("Command: ").split()
@@ -237,8 +253,12 @@ def manage_single_budget(db, crypto, budget_id, budget_name):
         
         elif action == 'A':
             desc = input("Description: ")
-            amt = input("Amount: ")
-            db.add_item(budget_id, crypto.encrypt(desc), crypto.encrypt(amt))
+            while True:
+                amt = parse_money(input("Amount: "))
+                if amt is not None:
+                    break
+                print("Invalid amount. Enter a valid number, for example 12.34.")
+            db.add_item(budget_id, crypto.encrypt(desc), crypto.encrypt(format_money(amt)))
             
         elif action in ['E', 'D']:
             if len(cmd) < 2:
@@ -254,8 +274,12 @@ def manage_single_budget(db, crypto, budget_id, budget_name):
 
                 if action == 'E':
                     new_desc = input("New Description: ")
-                    new_amt = input("New Amount: ")
-                    db.update_item(item_id, crypto.encrypt(new_desc), crypto.encrypt(new_amt))
+                    while True:
+                        new_amt = parse_money(input("New Amount: "))
+                        if new_amt is not None:
+                            break
+                        print("Invalid amount. Enter a valid number, for example 12.34.")
+                    db.update_item(item_id, crypto.encrypt(new_desc), crypto.encrypt(format_money(new_amt)))
                     print("Item updated.")
                 
                 elif action == 'D':

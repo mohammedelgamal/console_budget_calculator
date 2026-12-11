@@ -18,6 +18,8 @@ By leveraging **AES-GCM (Advanced Encryption Standard in Galois/Counter Mode)**,
 | **Persistent Database** | Uses SQLite for reliable, local data storage. |
 | **Automated Key Management** | Automatically generates and manages a 256-bit AES key for encryption. |
 | **Relational Integrity** | Implements foreign key constraints with cascading deletes to maintain data consistency. |
+| **Decimal Money Calculations** | Uses Python's `Decimal` module to prevent floating-point rounding errors in totals. |
+| **Decimal Money Calculations** | Uses Python's `Decimal` module to prevent floating-point rounding errors in totals. |
 
 ---
 
